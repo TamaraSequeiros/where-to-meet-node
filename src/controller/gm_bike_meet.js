@@ -11,40 +11,15 @@
 
 const gm_places = require('./gm_places');
 const venue_format = require('../util/venue_format');
+const geo = require('../util/geo');
 
 const MAX_CANDIDATES = 20;
 const MAX_RESULTS = 5;
-const BASE_RADIUS_METERS = 1500.0;
-const RADIUS_DISTANCE_FACTOR = 0.15; // bike routes detour, so search wider than a straight line would suggest
 const RADIUS_EXPANSION_MULTIPLIER = 2;
-const EARTH_RADIUS_METERS = 6371000;
 
 // How many minutes of fairness gap we're willing to trade for one extra star
 // of rating when ranking candidates. Tunable -- not derived from anything.
 const RATING_PENALTY_MINUTES_PER_MISSING_STAR = 2;
-
-const to_radians = (degrees) => degrees * Math.PI / 180;
-
-// Great-circle distance between two {lat,lng} points, in meters.
-const haversine_distance_meters = (a, b) => {
-    const dLat = to_radians(b.lat - a.lat);
-    const dLng = to_radians(b.lng - a.lng);
-    const lat1 = to_radians(a.lat);
-    const lat2 = to_radians(b.lat);
-    const h = Math.sin(dLat / 2) ** 2 +
-              Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
-    return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
-};
-
-const geographic_midpoint = (a, b) => ({
-    lat: (a.lat + b.lat) / 2,
-    lng: (a.lng + b.lng) / 2
-});
-
-const search_radius_for = (locationA, locationB) => {
-    const straightLineDistance = haversine_distance_meters(locationA, locationB);
-    return Math.max(BASE_RADIUS_METERS, straightLineDistance * RADIUS_DISTANCE_FACTOR);
-};
 
 const parse_duration_seconds = (durationString) => {
     if (typeof durationString !== 'string' || !durationString.endsWith('s')) {
@@ -139,8 +114,8 @@ const search_and_rank = async (center, radius, locationA, locationB) => {
 // of ranked options -- never collapses to a single "best" point -- so the
 // app can let two people choose between them.
 const find_bike_meeting_venues = async (locationA, locationB) => {
-    const center = geographic_midpoint(locationA, locationB);
-    const radius = search_radius_for(locationA, locationB);
+    const center = geo.geographic_midpoint(locationA, locationB);
+    const radius = geo.search_radius_for(locationA, locationB);
 
     let ranked = await search_and_rank(center, radius, locationA, locationB);
     if (ranked.length < MAX_RESULTS) {
@@ -158,7 +133,5 @@ const find_bike_meeting_venues = async (locationA, locationB) => {
 exports.find_bike_meeting_venues = find_bike_meeting_venues;
 if (process.env['NODE_DEV'] == 'TEST') {
     module.exports.merge_and_rank = merge_and_rank;
-    module.exports.haversine_distance_meters = haversine_distance_meters;
-    module.exports.search_radius_for = search_radius_for;
     module.exports.combined_score = combined_score;
 }

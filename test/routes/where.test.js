@@ -3,9 +3,11 @@ const request = require('supertest');
 
 jest.mock('../../src/controller/gm_geocoding');
 jest.mock('../../src/controller/gm_bike_meet');
+jest.mock('../../src/controller/gm_geo_meet');
 
 const gm_geocoding = require('../../src/controller/gm_geocoding');
 const gm_bike_meet = require('../../src/controller/gm_bike_meet');
+const gm_geo_meet = require('../../src/controller/gm_geo_meet');
 const whereRouter = require('../../src/routes/where');
 
 const app = express();
@@ -20,35 +22,48 @@ beforeEach(() => {
 });
 
 describe('geographical method', () => {
-    test('averages two given locations', async () => {
+    test('returns venues near the midpoint of two given locations', async () => {
+        const venues = [
+            { id: 'p1', location: { lat: 52.370, lng: 4.891 }, rating: 4.5 },
+            { id: 'p2', location: { lat: 52.372, lng: 4.893 }, rating: 4.2 }
+        ];
+        gm_geo_meet.find_geographical_meeting_venues.mockResolvedValue(venues);
+
         const res = await request(app)
             .post('/where/geographical')
             .send({ method: 'geographical', locations: [location1, location2] });
 
         expect(res.status).toBe(200);
-        expect(res.body).toEqual({
-            middle_point: {
-                lat: (location1.lat + location2.lat) / 2,
-                lng: (location1.lng + location2.lng) / 2
-            }
-        });
+        expect(res.body).toEqual({ venues });
+        expect(gm_geo_meet.find_geographical_meeting_venues).toHaveBeenCalledWith(location1, location2);
         expect(gm_geocoding.get_coordinates).not.toHaveBeenCalled();
     });
 
-    test('geocodes two given addresses before averaging', async () => {
+    test('geocodes two given addresses before searching', async () => {
         gm_geocoding.get_coordinates.mockImplementation(async (address) => {
             return address === 'Address A' ? location1 : location2;
         });
+        gm_geo_meet.find_geographical_meeting_venues.mockResolvedValue([]);
 
         const res = await request(app)
             .post('/where/geographical')
             .send({ method: 'geographical', addresses: ['Address A', 'Address B'] });
 
         expect(res.status).toBe(200);
-        expect(res.body.middle_point).toEqual({
-            lat: (location1.lat + location2.lat) / 2,
-            lng: (location1.lng + location2.lng) / 2
-        });
+        expect(gm_geo_meet.find_geographical_meeting_venues).toHaveBeenCalledWith(location1, location2);
+    });
+
+    test('wraps a gm_geo_meet failure as a 502', async () => {
+        gm_geo_meet.find_geographical_meeting_venues.mockRejectedValue(
+            new Error('Could not find any venues near the midpoint')
+        );
+
+        const res = await request(app)
+            .post('/where/geographical')
+            .send({ method: 'geographical', locations: [location1, location2] });
+
+        expect(res.status).toBe(502);
+        expect(res.body).toEqual({ error: 'Could not find any venues near the midpoint' });
     });
 });
 

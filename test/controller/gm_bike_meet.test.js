@@ -106,24 +106,6 @@ describe('merge_and_rank', () => {
     });
 });
 
-describe('haversine_distance_meters / search_radius_for', () => {
-    test('computes a plausible distance between two nearby Amsterdam points', () => {
-        const meters = gm_bike_meet.haversine_distance_meters(locationA, locationB);
-        // These two points are roughly 2km apart in reality.
-        expect(meters).toBeGreaterThan(1500);
-        expect(meters).toBeLessThan(2500);
-    });
-
-    test('search radius grows with distance but has a floor', () => {
-        const close = { lat: 52.370, lng: 4.895 };
-        expect(gm_bike_meet.search_radius_for(close, close)).toBe(1500.0);
-
-        const far = { lat: 52.5, lng: 5.2 };
-        const radius = gm_bike_meet.search_radius_for(locationA, far);
-        expect(radius).toBeGreaterThan(1500.0);
-    });
-});
-
 describe('find_bike_meeting_venues', () => {
     test('returns several ranked options, not just one', async () => {
         // 5 candidates so the initial search already satisfies MAX_RESULTS

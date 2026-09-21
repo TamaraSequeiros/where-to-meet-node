@@ -1,5 +1,6 @@
 const express = require('express');
 const gm_bike_meet = require('../controller/gm_bike_meet');
+const gm_geo_meet = require('../controller/gm_geo_meet');
 const gm_geocoding = require('../controller/gm_geocoding');
 const debug = require('../util/debug_log');
 
@@ -55,25 +56,22 @@ async function find_coordinates(reqBody) {
    }
 }
 
+const VENUE_FINDERS_BY_METHOD = {
+   geographical: gm_geo_meet.find_geographical_meeting_venues,
+   route: gm_bike_meet.find_bike_meeting_venues
+};
+
 async function calculate_middle(method, origin, destination) {
-   if (method === 'geographical') {
-      return {
-         middle_point: {
-            lat: (origin.lat + destination.lat) / 2,
-            lng: (origin.lng + destination.lng) / 2
-         }
-      };
-
-   } else if (method === 'route') {
-      try {
-         const venues = await gm_bike_meet.find_bike_meeting_venues(origin, destination);
-         return { venues };
-      } catch (error) {
-         throw new AppError(error.message || 'Unable to find a bicycle meeting point', 502);
-      }
-
-   } else {
+   const find_venues = VENUE_FINDERS_BY_METHOD[method];
+   if (!find_venues) {
       throw new AppError(`Method ${method} not supported`, 400);
+   }
+
+   try {
+      const venues = await find_venues(origin, destination);
+      return { venues };
+   } catch (error) {
+      throw new AppError(error.message || 'Unable to find a meeting point', 502);
    }
 }
 

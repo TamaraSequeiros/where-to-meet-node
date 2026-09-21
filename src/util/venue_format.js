@@ -31,6 +31,22 @@ const format_place = (place) => {
     return formatted;
 };
 
+// Drops closed and under-reviewed places, formats the rest, and caps the count.
+const filter_and_format = (places, maxCount) => {
+    const venues = [];
+    for (const place of places || []) {
+        if (is_closed(place) || !has_enough_ratings(place)) {
+            continue;
+        }
+        if (venues.length >= maxCount) {
+            break;
+        }
+        venues.push(format_place(place));
+    }
+    return venues;
+};
+
 exports.is_closed = is_closed;
 exports.has_enough_ratings = has_enough_ratings;
 exports.format_place = format_place;
+exports.filter_and_format = filter_and_format;
