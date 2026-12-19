@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('find_geographical_meeting_venues', () => {
-    test('returns venues near the midpoint, ranked by rating, dropping closed and low-rated ones', async () => {
+    test('drops closed and low-rated venues, ranking equally fair ones by rating', async () => {
         nock(HOST).post(NEARBY_PATH).reply(200, {
             places: [
                 place({ id: 'p1', displayName: { text: 'Mediocre' }, rating: 3.5 }),
@@ -35,8 +35,7 @@ describe('find_geographical_meeting_venues', () => {
         const venues = await gm_geo_meet.find_geographical_meeting_venues(locationA, locationB);
 
         expect(venues.map((v) => v.displayName)).toEqual(['Best rated', 'Mediocre']);
-        expect(venues[0]).not.toHaveProperty('score');
-        expect(venues[0]).not.toHaveProperty('fairnessGapMinutes');
+        expect(typeof venues[0].score).toBe('number');
     });
 
     test('includes the straight-line distance from each location to the venue', async () => {
@@ -50,6 +49,35 @@ describe('find_geographical_meeting_venues', () => {
         // locationA and locationB are about 2.2 km apart.
         expect(venue.distanceMetersFromSecondLocation).toBeGreaterThan(2000);
         expect(venue.distanceMetersFromSecondLocation).toBeLessThan(2400);
+    });
+
+    test('ranks a fair venue above a slightly better rated but lopsided one', async () => {
+        const midpoint = { latitude: (locationA.lat + locationB.lat) / 2, longitude: (locationA.lng + locationB.lng) / 2 };
+        nock(HOST).post(NEARBY_PATH).reply(200, {
+            places: [
+                place({ id: 'lopsided', rating: 4.8, location: { latitude: locationA.lat, longitude: locationA.lng } }),
+                place({ id: 'fair', rating: 4.5, location: midpoint })
+            ]
+        });
+
+        const venues = await gm_geo_meet.find_geographical_meeting_venues(locationA, locationB);
+
+        expect(venues.map((v) => v.id)).toEqual(['fair', 'lopsided']);
+    });
+
+    test('considers every candidate, not just the first five returned', async () => {
+        const midpoint = { latitude: (locationA.lat + locationB.lat) / 2, longitude: (locationA.lng + locationB.lng) / 2 };
+        const atA = { latitude: locationA.lat, longitude: locationA.lng };
+        nock(HOST).post(NEARBY_PATH).reply(200, {
+            places: [
+                ...['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => place({ id, location: atA })),
+                place({ id: 'sixth-but-fair', location: midpoint })
+            ]
+        });
+
+        const venues = await gm_geo_meet.find_geographical_meeting_venues(locationA, locationB);
+
+        expect(venues[0].id).toBe('sixth-but-fair');
     });
 
     test('caps results at 5 venues', async () => {
