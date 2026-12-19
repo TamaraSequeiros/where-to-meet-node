@@ -1,9 +1,12 @@
 process.env['NODE_DEV'] = 'TEST';
 const nock = require('nock');
 const gm_bike_meet = require('../../src/controller/gm_bike_meet');
+const file_util = require('../../src/util/file_util');
 
 const HOST = 'https://places.googleapis.com';
 const NEARBY_PATH = '/v1/places:searchNearby';
+const ROUTES_HOST = 'https://routes.googleapis.com';
+const ROUTES_PATH = '/directions/v2:computeRoutes';
 
 const locationA = { lat: 52.3781275, lng: 4.899858 };
 const locationB = { lat: 52.3605618, lng: 4.8859511 };
@@ -25,6 +28,7 @@ const summary = (duration) => ({ legs: [{ duration }] });
 
 afterEach(() => {
     nock.cleanAll();
+    jest.restoreAllMocks();
 });
 
 describe('merge_and_rank', () => {
@@ -107,6 +111,44 @@ describe('merge_and_rank', () => {
 });
 
 describe('find_bike_meeting_venues', () => {
+    const routeHalfway = { lat: 52.367166999999995, lng: 4.8934659 };
+    const geographicMidpoint = {
+        lat: (locationA.lat + locationB.lat) / 2,
+        lng: (locationA.lng + locationB.lng) / 2
+    };
+    const centeredOn = (point) => (body) => {
+        const center = body.locationRestriction.circle.center;
+        return center.latitude === point.lat && center.longitude === point.lng;
+    };
+    const fiveCandidates = () => {
+        const places = [1, 2, 3, 4, 5].map((i) => place({ id: `p${i}` }));
+        return { places, routingSummaries: places.map(() => summary('300s')) };
+    };
+
+    const mockRoute = () => nock(ROUTES_HOST).post(ROUTES_PATH)
+        .reply(200, file_util.read_json_file('./test/files/mock_route1-bycicle.json'));
+
+    test('centers the venue search on the halfway point of the bike route', async () => {
+        mockRoute();
+        const search = nock(HOST).post(NEARBY_PATH, centeredOn(routeHalfway)).times(2).reply(200, fiveCandidates());
+
+        await gm_bike_meet.find_bike_meeting_venues(locationA, locationB);
+
+        expect(search.isDone()).toBe(true);
+    });
+
+    test('falls back to the geographic midpoint when the bike route cannot be retrieved', async () => {
+        nock(ROUTES_HOST).post(ROUTES_PATH).reply(400, file_util.read_json_file('./test/files/mock_error.json'));
+        const search = nock(HOST).post(NEARBY_PATH, centeredOn(geographicMidpoint)).times(2).reply(200, fiveCandidates());
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        jest.spyOn(console, 'dir').mockImplementation(() => {});
+
+        const venues = await gm_bike_meet.find_bike_meeting_venues(locationA, locationB);
+
+        expect(search.isDone()).toBe(true);
+        expect(venues.length).toBe(5);
+    });
+
     test('returns several ranked options, not just one', async () => {
         // 5 candidates so the initial search already satisfies MAX_RESULTS
         // and the radius-expansion retry (covered separately below) doesn't fire.
@@ -120,6 +162,7 @@ describe('find_bike_meeting_venues', () => {
             routingSummaries: names.map((_, i) => summary(`${320 + i * 10}s`))
         };
 
+        mockRoute();
         nock(HOST).post(NEARBY_PATH, originIsA).reply(200, fromA);
         nock(HOST).post(NEARBY_PATH, originIsB).reply(200, fromB);
 
@@ -142,6 +185,7 @@ describe('find_bike_meeting_venues', () => {
             routingSummaries: [summary('300s'), summary('400s')]
         };
 
+        mockRoute();
         nock(HOST).post(NEARBY_PATH, originIsA).reply(200, narrow);
         nock(HOST).post(NEARBY_PATH, originIsB).reply(200, narrow);
         nock(HOST).post(NEARBY_PATH, originIsA).reply(200, wide);
@@ -155,6 +199,7 @@ describe('find_bike_meeting_venues', () => {
     test('throws when no venue is reachable by bicycle from both locations, even after expanding', async () => {
         const empty = { places: [], routingSummaries: [] };
 
+        mockRoute();
         nock(HOST).post(NEARBY_PATH, originIsA).times(2).reply(200, empty);
         nock(HOST).post(NEARBY_PATH, originIsB).times(2).reply(200, empty);
 

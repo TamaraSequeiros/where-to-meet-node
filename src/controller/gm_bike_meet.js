@@ -2,14 +2,15 @@
 // people, replacing the old two-step "compute an abstract midpoint, then
 // separately search for venues near it" flow.
 //
-// Real venues near the geographic midpoint are used as the candidate set
-// directly. For each candidate we ask the Places API for a bicycle routing
+// Real venues near the halfway point of the bike route are used as the
+// candidate set directly. For each candidate we ask the Places API for a bicycle routing
 // summary (real travel time) from both locations in parallel, then rank by
 // a blend of fairness (how close the two travel times are) and venue
 // quality (rating). We always return several ranked options rather than
 // collapsing to a single "best" spot -- the app should let people choose.
 
 const gm_places = require('./gm_places');
+const gm_routes = require('./gm_routes');
 const venue_format = require('../util/venue_format');
 const geo = require('../util/geo');
 
@@ -109,12 +110,21 @@ const search_and_rank = async (center, radius, locationA, locationB) => {
     return merge_and_rank(fromA, fromB);
 };
 
+const search_center = async (locationA, locationB) => {
+    try {
+        return await gm_routes.bike_halfway_point(locationA, locationB);
+    } catch (error) {
+        console.warn('Falling back to geographic midpoint: ' + error.message);
+        return geo.geographic_midpoint(locationA, locationB);
+    }
+};
+
 // Finds up to MAX_RESULTS real venues, reachable by bike from both
 // locations, ranked by a blend of fairness and rating. Always returns a set
 // of ranked options -- never collapses to a single "best" point -- so the
 // app can let two people choose between them.
 const find_bike_meeting_venues = async (locationA, locationB) => {
-    const center = geo.geographic_midpoint(locationA, locationB);
+    const center = await search_center(locationA, locationB);
     const radius = geo.search_radius_for(locationA, locationB);
 
     let ranked = await search_and_rank(center, radius, locationA, locationB);
