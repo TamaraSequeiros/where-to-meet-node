@@ -9,31 +9,20 @@ const BASE_OPTIONS = {
         'X-Goog-FieldMask': 'routes.staticDuration,' +
                             'routes.legs.steps.staticDuration,' +
                             'routes.legs.steps.startLocation,' +
-                            'routes.legs.steps.endLocation,' +
-                            'routes.polyline.encodedPolyline'
+                            'routes.legs.steps.endLocation'
     }
 };
 
-const calculate_middle = async (location1, location2) => {
+const to_lat_lng = (location) => ({
+    location: { latLng: { latitude: location.lat, longitude: location.lng } }
+});
+
+const bike_halfway_point = async (locationA, locationB) => {
     const options = {
         ...BASE_OPTIONS,
         data: {
-            origin: {
-                location: {
-                    latLng: {
-                        latitude: location1.lat,
-                        longitude: location1.lng
-                    }
-                }
-            },
-            destination: {
-                location: {
-                    latLng: {
-                        latitude: location2.lat,
-                        longitude: location2.lng
-                    }
-                }
-            },
+            origin: to_lat_lng(locationA),
+            destination: to_lat_lng(locationB),
             travelMode: 'BICYCLE'
         }
     };
@@ -51,37 +40,30 @@ const process_route = (route_data) => {
     if (!route) {
         throw new Error('No bicycle route found between these locations');
     }
-    const halfway_time = get_halfway_time(route.staticDuration);
-    const location = get_halfway_location(route.legs[0].steps, halfway_time);
+    const halfway_seconds = parse_seconds(route.staticDuration) / 2;
+    const location = get_halfway_location(route.legs[0].steps, halfway_seconds);
     if (!location) {
         throw new Error('Could not determine a halfway point along the route');
     }
-    return { 'lat': location.latitude, 'lng': location.longitude };
-}
+    return { lat: location.latitude, lng: location.longitude };
+};
 
-const get_halfway_time = (duration) => {
-    const seconds = duration.substring(0, duration.length - 1);
-    return parseInt(seconds) / 2;
-}
+const parse_seconds = (duration) => parseInt(duration.slice(0, -1));
 
-const get_halfway_location = (steps, halfway_time) => {
-    let time_travelled = 0;
-    for (let step of steps) {
-        const step_duration = parseInt(step.staticDuration.substring(0, step.staticDuration.length - 1));
-        time_travelled += step_duration;
-        if (time_travelled > halfway_time) {
-            const step_start_time = time_travelled - step_duration;
-            if (halfway_time - step_start_time < time_travelled - halfway_time) {
-                // TODO
-                console.log('We were closer before, helaas pindakaas');
-            }
-            return step.endLocation.latLng;
+const get_halfway_location = (steps, halfway_seconds) => {
+    let step_end_seconds = 0;
+    for (const step of steps) {
+        const step_start_seconds = step_end_seconds;
+        step_end_seconds += parse_seconds(step.staticDuration);
+        if (step_end_seconds > halfway_seconds) {
+            const start_is_closer = halfway_seconds - step_start_seconds < step_end_seconds - halfway_seconds;
+            return (start_is_closer ? step.startLocation : step.endLocation).latLng;
         }
     }
     return null;
-}
+};
 
-exports.calculate_middle = calculate_middle;
+exports.bike_halfway_point = bike_halfway_point;
 if (process.env['NODE_DEV'] == 'TEST') {
     module.exports.process_route = process_route;
 }

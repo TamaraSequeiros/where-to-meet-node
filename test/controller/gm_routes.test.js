@@ -19,7 +19,7 @@ test('Mock success call', async() => {
     nock(HOST).post(PATH)
     .reply(200, json);
 
-    let middle_point = await gm_routes.calculate_middle(origin, destination);
+    let middle_point = await gm_routes.bike_halfway_point(origin, destination);
     expect(middle_point).toEqual(middle_route1);
 });
 
@@ -29,7 +29,7 @@ test('Mock error call', async() => {
     nock(HOST).post(PATH)
     .reply(400, json);
 
-    await expect(gm_routes.calculate_middle(origin, destination))
+    await expect(gm_routes.bike_halfway_point(origin, destination))
         .rejects.toThrow('Error retrieving routes');
 });
 
@@ -58,4 +58,20 @@ test('Process route where no step reaches the halfway point throws', async () =>
     };
 
     expect(() => gm_routes.process_route(route_data)).toThrow('Could not determine a halfway point along the route');
+});
+
+test('Process route picks the start of the halfway step when it is closer in time', async () => {
+    const route_data = {
+        routes: [{
+            staticDuration: '1000s',
+            legs: [{
+                steps: [
+                    { staticDuration: '450s', startLocation: { latLng: { latitude: 0, longitude: 0 } }, endLocation: { latLng: { latitude: 1, longitude: 1 } } },
+                    { staticDuration: '550s', startLocation: { latLng: { latitude: 1, longitude: 1 } }, endLocation: { latLng: { latitude: 2, longitude: 2 } } }
+                ]
+            }]
+        }]
+    };
+
+    expect(gm_routes.process_route(route_data)).toEqual({ lat: 1, lng: 1 });
 });
