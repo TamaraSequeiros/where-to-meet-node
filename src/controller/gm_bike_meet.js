@@ -13,6 +13,7 @@ const gm_places = require('./gm_places');
 const gm_routes = require('./gm_routes');
 const venue_format = require('../util/venue_format');
 const geo = require('../util/geo');
+const venue_ranking = require('../util/venue_ranking');
 
 const MAX_CANDIDATES = 20;
 const MAX_RESULTS = 5;
@@ -55,15 +56,6 @@ const index_durations_by_place_id = (searchResult) => {
     return durations;
 };
 
-// Lower is "better". Blends the fairness gap (in minutes) with a penalty for
-// venues rated below 5 stars, so a slightly less fair option can still win
-// if it's meaningfully better rated.
-const combined_score = (fairnessGapSeconds, rating) => {
-    const fairnessGapMinutes = fairnessGapSeconds / 60;
-    const ratingPenalty = (5 - (rating || 0)) * RATING_PENALTY_MINUTES_PER_MISSING_STAR;
-    return fairnessGapMinutes + ratingPenalty;
-};
-
 // Ranks venues by a blend of fairness (bike time from A vs from B) and
 // rating. Only includes venues we have a real bicycle duration for from
 // both origins, that are open, and that have enough ratings to trust.
@@ -82,18 +74,15 @@ const merge_and_rank = (fromA, fromB) => {
         if (durationA == null || durationB == null) {
             return;
         }
-        const fairnessGapSeconds = Math.abs(durationA - durationB);
-        candidates.push({
-            place,
-            durationA,
-            durationB,
-            fairnessGapSeconds,
-            score: combined_score(fairnessGapSeconds, place.rating)
-        });
+        candidates.push({ place, durationA, durationB, fairnessGapSeconds: Math.abs(durationA - durationB) });
     });
 
-    candidates.sort((x, y) => x.score - y.score);
-    return candidates.map(({ place, durationA, durationB, fairnessGapSeconds, score }) => ({
+    const ranked = venue_ranking.rank_by_fairness_and_rating(candidates, {
+        fairnessGap: (candidate) => candidate.fairnessGapSeconds / 60,
+        rating: (candidate) => candidate.place.rating,
+        gapPerMissingStar: RATING_PENALTY_MINUTES_PER_MISSING_STAR
+    });
+    return ranked.map(({ place, durationA, durationB, fairnessGapSeconds, score }) => ({
         ...venue_format.format_place(place),
         bikeMinutesFromFirstLocation: Math.round(durationA / 60),
         bikeMinutesFromSecondLocation: Math.round(durationB / 60),
@@ -157,5 +146,4 @@ const find_bike_meeting_venues = async (locationA, locationB) => {
 exports.find_bike_meeting_venues = find_bike_meeting_venues;
 if (process.env['NODE_DEV'] == 'TEST') {
     module.exports.merge_and_rank = merge_and_rank;
-    module.exports.combined_score = combined_score;
 }
