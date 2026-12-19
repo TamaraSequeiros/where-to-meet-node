@@ -1,4 +1,5 @@
 const http_util = require('../util/http_util');
+const geo = require('../util/geo');
 
 const BASE_OPTIONS = {
     url: 'https://routes.googleapis.com/directions/v2:computeRoutes',
@@ -8,8 +9,7 @@ const BASE_OPTIONS = {
         'X-Goog-Api-Key': process.env.GOOGLE_API_KEY,
         'X-Goog-FieldMask': 'routes.staticDuration,' +
                             'routes.legs.steps.staticDuration,' +
-                            'routes.legs.steps.startLocation,' +
-                            'routes.legs.steps.endLocation'
+                            'routes.legs.steps.polyline.encodedPolyline'
     }
 };
 
@@ -45,19 +45,22 @@ const process_route = (route_data) => {
     if (!location) {
         throw new Error('Could not determine a halfway point along the route');
     }
-    return { lat: location.latitude, lng: location.longitude };
+    return location;
 };
 
 const parse_seconds = (duration) => parseInt(duration.slice(0, -1));
 
+// Assumes a steady speed within a step, so the share of the step's time
+// that has passed equals the share of its length.
 const get_halfway_location = (steps, halfway_seconds) => {
     let step_end_seconds = 0;
     for (const step of steps) {
         const step_start_seconds = step_end_seconds;
-        step_end_seconds += parse_seconds(step.staticDuration);
+        const step_seconds = parse_seconds(step.staticDuration);
+        step_end_seconds += step_seconds;
         if (step_end_seconds > halfway_seconds) {
-            const start_is_closer = halfway_seconds - step_start_seconds < step_end_seconds - halfway_seconds;
-            return (start_is_closer ? step.startLocation : step.endLocation).latLng;
+            const path = geo.decode_polyline(step.polyline.encodedPolyline);
+            return geo.point_along_path(path, (halfway_seconds - step_start_seconds) / step_seconds);
         }
     }
     return null;

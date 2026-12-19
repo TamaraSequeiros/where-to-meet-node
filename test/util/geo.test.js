@@ -27,3 +27,28 @@ describe('geographic_midpoint', () => {
             .toEqual({ lat: 52.2, lng: 4.4 });
     });
 });
+
+describe('decode_polyline', () => {
+    test('decodes the example from Google\'s polyline documentation', () => {
+        expect(geo.decode_polyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@')).toEqual([
+            { lat: 38.5, lng: -120.2 },
+            { lat: 40.7, lng: -120.95 },
+            { lat: 43.252, lng: -126.453 }
+        ]);
+    });
+});
+
+describe('point_along_path', () => {
+    const path = [{ lat: 0, lng: 0 }, { lat: 0, lng: 1 }, { lat: 0, lng: 3 }];
+
+    test('finds the point at a fraction of the total length, across segments', () => {
+        const point = geo.point_along_path(path, 0.5);
+        expect(point.lat).toBeCloseTo(0);
+        expect(point.lng).toBeCloseTo(1.5);
+    });
+
+    test('returns the ends for fractions 0 and 1', () => {
+        expect(geo.point_along_path(path, 0)).toEqual({ lat: 0, lng: 0 });
+        expect(geo.point_along_path(path, 1)).toEqual({ lat: 0, lng: 3 });
+    });
+});

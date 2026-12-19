@@ -111,7 +111,7 @@ describe('merge_and_rank', () => {
 });
 
 describe('find_bike_meeting_venues', () => {
-    const routeHalfway = { lat: 52.367166999999995, lng: 4.8934659 };
+    const routeHalfway = { lat: 52.36784613024232, lng: 4.89290148009215 };
     const geographicMidpoint = {
         lat: (locationA.lat + locationB.lat) / 2,
         lng: (locationA.lng + locationB.lng) / 2

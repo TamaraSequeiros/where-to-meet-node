@@ -3,8 +3,8 @@ const gm_routes = require('../../src/controller/gm_routes');
 const file_util = require('../../src/util/file_util');
 
 const middle_route1 = {
-    lat: 52.367166999999995,
-    lng: 4.8934659
+    lat: 52.36784613024232,
+    lng: 4.89290148009215
 }
 
 const origin = { lat: 52.3781275, lng: 4.899858 };
@@ -60,18 +60,21 @@ test('Process route where no step reaches the halfway point throws', async () =>
     expect(() => gm_routes.process_route(route_data)).toThrow('Could not determine a halfway point along the route');
 });
 
-test('Process route picks the start of the halfway step when it is closer in time', async () => {
+test('Process route interpolates within a long step that spans the halfway point', async () => {
     const route_data = {
         routes: [{
             staticDuration: '1000s',
             legs: [{
                 steps: [
-                    { staticDuration: '450s', startLocation: { latLng: { latitude: 0, longitude: 0 } }, endLocation: { latLng: { latitude: 1, longitude: 1 } } },
-                    { staticDuration: '550s', startLocation: { latLng: { latitude: 1, longitude: 1 } }, endLocation: { latLng: { latitude: 2, longitude: 2 } } }
+                    { staticDuration: '100s' },
+                    { staticDuration: '900s', polyline: { encodedPolyline: '_gk|H_glW?_af@' } }
                 ]
             }]
         }]
     };
 
-    expect(gm_routes.process_route(route_data)).toEqual({ lat: 1, lng: 1 });
+    // 400 of the step's 900 seconds have passed when the route is half done.
+    const point = gm_routes.process_route(route_data);
+    expect(point.lat).toBeCloseTo(52.0, 5);
+    expect(point.lng).toBeCloseTo(4.0 + 0.2 * 400 / 900, 4);
 });
