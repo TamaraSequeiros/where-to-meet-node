@@ -112,11 +112,22 @@ const search_and_rank = async (center, radius, locationA, locationB) => {
 
 const search_center = async (locationA, locationB) => {
     try {
-        return await gm_routes.bike_halfway_point(locationA, locationB);
+        return { center: await gm_routes.bike_halfway_point(locationA, locationB), source: 'route' };
     } catch (error) {
         console.warn('Falling back to geographic midpoint: ' + error.message);
-        return geo.geographic_midpoint(locationA, locationB);
+        return { center: geo.geographic_midpoint(locationA, locationB), source: 'geographic' };
     }
+};
+
+// Logged in production too: it shows how often even the fairest venue found
+// is unfair, i.e. whether the search circle tends to be in the wrong place.
+const log_fairness = (ranked, centerSource, radiusExpanded) => {
+    console.info('bike_meet_fairness ' + JSON.stringify({
+        minFairnessGapMinutes: Math.min(...ranked.map((venue) => venue.fairnessGapMinutes)),
+        topFairnessGapMinutes: ranked[0].fairnessGapMinutes,
+        centerSource,
+        radiusExpanded
+    }));
 };
 
 // Finds up to MAX_RESULTS real venues, reachable by bike from both
@@ -124,19 +135,22 @@ const search_center = async (locationA, locationB) => {
 // of ranked options -- never collapses to a single "best" point -- so the
 // app can let two people choose between them.
 const find_bike_meeting_venues = async (locationA, locationB) => {
-    const center = await search_center(locationA, locationB);
+    const { center, source } = await search_center(locationA, locationB);
     const radius = geo.search_radius_for(locationA, locationB);
 
     let ranked = await search_and_rank(center, radius, locationA, locationB);
+    let radiusExpanded = false;
     if (ranked.length < MAX_RESULTS) {
         const expanded = await search_and_rank(center, radius * RADIUS_EXPANSION_MULTIPLIER, locationA, locationB);
         if (expanded.length > ranked.length) {
             ranked = expanded;
+            radiusExpanded = true;
         }
     }
     if (ranked.length === 0) {
         throw new Error('Could not find any venues reachable by bicycle from both locations');
     }
+    log_fairness(ranked, source, radiusExpanded);
     return ranked.slice(0, MAX_RESULTS);
 };
 

@@ -111,6 +111,10 @@ describe('merge_and_rank', () => {
 });
 
 describe('find_bike_meeting_venues', () => {
+    beforeEach(() => {
+        jest.spyOn(console, 'info').mockImplementation(() => {});
+    });
+
     const routeHalfway = { lat: 52.36784613024232, lng: 4.89290148009215 };
     const geographicMidpoint = {
         lat: (locationA.lat + locationB.lat) / 2,
@@ -135,6 +139,36 @@ describe('find_bike_meeting_venues', () => {
         await gm_bike_meet.find_bike_meeting_venues(locationA, locationB);
 
         expect(search.isDone()).toBe(true);
+    });
+
+    test('logs the fairness gap of the fairest and the top-ranked venue', async () => {
+        const info = jest.spyOn(console, 'info');
+        const venues = [
+            { id: 'top', rating: 5.0, gapSeconds: 120 },
+            { id: 'fairest', rating: 3.0, gapSeconds: 0 },
+            { id: 'p3', rating: 5.0, gapSeconds: 300 },
+            { id: 'p4', rating: 5.0, gapSeconds: 300 },
+            { id: 'p5', rating: 5.0, gapSeconds: 300 }
+        ];
+        const places = venues.map(({ id, rating }) => place({ id, rating }));
+        mockRoute();
+        nock(HOST).post(NEARBY_PATH, originIsA).reply(200, {
+            places,
+            routingSummaries: venues.map(() => summary('600s'))
+        });
+        nock(HOST).post(NEARBY_PATH, originIsB).reply(200, {
+            places,
+            routingSummaries: venues.map(({ gapSeconds }) => summary(`${600 + gapSeconds}s`))
+        });
+
+        await gm_bike_meet.find_bike_meeting_venues(locationA, locationB);
+
+        expect(info).toHaveBeenCalledWith('bike_meet_fairness ' + JSON.stringify({
+            minFairnessGapMinutes: 0,
+            topFairnessGapMinutes: 2,
+            centerSource: 'route',
+            radiusExpanded: false
+        }));
     });
 
     test('falls back to the geographic midpoint when the bike route cannot be retrieved', async () => {
