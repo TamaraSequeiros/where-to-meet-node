@@ -39,6 +39,19 @@ describe('find_geographical_meeting_venues', () => {
         expect(venues[0]).not.toHaveProperty('fairnessGapMinutes');
     });
 
+    test('includes the straight-line distance from each location to the venue', async () => {
+        nock(HOST).post(NEARBY_PATH).reply(200, {
+            places: [place({ location: { latitude: locationA.lat, longitude: locationA.lng } })]
+        });
+
+        const [venue] = await gm_geo_meet.find_geographical_meeting_venues(locationA, locationB);
+
+        expect(venue.distanceMetersFromFirstLocation).toBe(0);
+        // locationA and locationB are about 2.2 km apart.
+        expect(venue.distanceMetersFromSecondLocation).toBeGreaterThan(2000);
+        expect(venue.distanceMetersFromSecondLocation).toBeLessThan(2400);
+    });
+
     test('caps results at 5 venues', async () => {
         const names = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
         nock(HOST).post(NEARBY_PATH).reply(200, {

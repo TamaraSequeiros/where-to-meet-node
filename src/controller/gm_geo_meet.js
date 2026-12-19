@@ -15,7 +15,12 @@ const find_geographical_meeting_venues = async (locationA, locationB) => {
 
     const result = await gm_places.get_nearby_places(center.lat, center.lng, MAX_CANDIDATES, radius);
     const venues = venue_format.filter_and_format(result.places, MAX_RESULTS)
-        .sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+        .map((venue) => ({
+            ...venue,
+            distanceMetersFromFirstLocation: Math.round(geo.haversine_distance_meters(locationA, venue.location)),
+            distanceMetersFromSecondLocation: Math.round(geo.haversine_distance_meters(locationB, venue.location))
+        }));
 
     if (venues.length === 0) {
         throw new Error('Could not find any venues near the midpoint');
