@@ -1,5 +1,9 @@
 node_modules
 .env
+.env.*
+!.env.example
 *.log
 places.json
-.claude/
+.claude/worktrees/
+coverage/
+.DS_Store
