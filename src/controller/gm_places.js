@@ -10,10 +10,6 @@ const PLACE_FIELD_MASK = 'places.id,' +
                         'places.location,' +
                         'places.primaryTypeDisplayName.text,' +
                         'places.types,' +
-                        'places.dineIn,' +
-                        'places.servesWine,' +
-                        'places.servesBeer,' +
-                        'places.servesCocktails,' +
                         'places.businessStatus,' +
                         'places.priceLevel,' +
                         'places.userRatingCount';
