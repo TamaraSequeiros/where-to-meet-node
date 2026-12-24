@@ -1,7 +1,6 @@
 const express = require('express');
 const cors = require('cors');
 const where = require('./where');
-const places = require('./places');
 const address = require('./address');
 const rate_limit = require('../util/rate_limit');
 
@@ -18,12 +17,11 @@ app.use(function (req, res, next) {
     next();
 });
 
-app.use(['/where', '/places'], rate_limit.venue_searches);
+app.use('/where', rate_limit.venue_searches);
 app.use('/address', rate_limit.address_suggestions);
 app.use(express.json({ limit: '10kb' }));
 
 app.use('/where', where);
-app.use('/places', places);
 app.use('/address', address);
 
 // Unknown routes

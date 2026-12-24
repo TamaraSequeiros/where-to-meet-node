@@ -24,7 +24,6 @@ beforeEach(() => {
     gm_geocoding = require('../../src/controller/gm_geocoding');
     gm_geo_meet = require('../../src/controller/gm_geo_meet');
     gm_places.complete_address.mockResolvedValue({ suggestions: [] });
-    gm_places.get_nearby_places.mockResolvedValue({ places: [] });
     gm_geocoding.get_coordinates.mockResolvedValue(location);
     gm_geo_meet.find_geographical_meeting_venues.mockResolvedValue([]);
     jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -57,11 +56,8 @@ const post_times = async (count, path, body) => {
 };
 
 describe('rate limits', () => {
-    test('blocks venue searches over the limit, counting /where and /places together', async () => {
-        const allowed = [
-            ...await post_times(VENUE_SEARCH_LIMIT - 1, '/where/middle', search_body),
-            ...await post_times(1, '/places/nearby', location)
-        ];
+    test('blocks venue searches over the limit', async () => {
+        const allowed = await post_times(VENUE_SEARCH_LIMIT, '/where/middle', search_body);
         gm_geocoding.get_coordinates.mockClear();
 
         const blocked = await post('/where/middle', search_body);
@@ -71,7 +67,6 @@ describe('rate limits', () => {
         expect(blocked.body).toEqual(TOO_MANY);
         expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
         expect(gm_geocoding.get_coordinates).not.toHaveBeenCalled();
-        expect((await post('/places/nearby', location)).status).toBe(429);
     });
 
     test('blocks suggestions over the limit, but still allows venue searches', async () => {
@@ -122,7 +117,6 @@ describe('input checks before calling Google', () => {
         ['a blank suggestion query', '/address/complete', { address_string: '    ' }, 400],
         ['a suggestion location out of range', '/address/complete', { ...suggestion_body, lat: 0, lng: 181 }, 400],
         ['half a suggestion location', '/address/complete', { ...suggestion_body, lat: 52 }, 400],
-        ['a nearby search out of range', '/places/nearby', { lat: -91, lng: 0 }, 400],
         ['an oversized body', '/where/middle', { ...search_body, padding: 'a'.repeat(11 * 1024) }, 413]
     ])('rejects %s', async (_, path, body, status) => {
         const res = await post(path, body);
@@ -132,7 +126,6 @@ describe('input checks before calling Google', () => {
         expect(gm_geocoding.get_coordinates).not.toHaveBeenCalled();
         expect(gm_geo_meet.find_geographical_meeting_venues).not.toHaveBeenCalled();
         expect(gm_places.complete_address).not.toHaveBeenCalled();
-        expect(gm_places.get_nearby_places).not.toHaveBeenCalled();
     });
 
     test('accepts a 200-character address', async () => {
