@@ -9,7 +9,7 @@ const app = express();
 
 // How many proxies Render puts in front of us. Too low and all users share one
 // rate limit; too high and clients can fake their address.
-app.set('trust proxy', 1);
+app.set('trust proxy', 2);
 
 app.use(cors());
 
