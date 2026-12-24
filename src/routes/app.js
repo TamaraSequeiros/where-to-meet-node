@@ -14,6 +14,14 @@ app.use(function (req, res, next) {
     next();
 });
 
+// Temporary: shows how many proxies Render puts in front of us, to set
+// 'trust proxy' correctly for rate limiting. Logs the count, never addresses.
+app.use(function (req, res, next) {
+    const forwardedFor = req.get('x-forwarded-for');
+    console.info('proxy_hops ' + (forwardedFor ? forwardedFor.split(',').length : 0));
+    next();
+});
+
 app.use('/where', where);
 app.use('/places', places);
 app.use('/address', address);

@@ -14,3 +14,12 @@ test('answers malformed JSON with a JSON 400', async () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: expect.any(String) });
 });
+
+test('logs the number of forwarded addresses without the addresses', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+
+    await request(app).get('/nope').set('X-Forwarded-For', '203.0.113.7, 10.0.0.1');
+
+    expect(info.mock.calls).toEqual([['proxy_hops 2']]);
+    info.mockRestore();
+});
