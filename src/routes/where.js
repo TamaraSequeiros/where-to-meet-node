@@ -2,6 +2,7 @@ const express = require('express');
 const gm_bike_meet = require('../controller/gm_bike_meet');
 const gm_geo_meet = require('../controller/gm_geo_meet');
 const gm_geocoding = require('../controller/gm_geocoding');
+const validation = require('../util/validation');
 const debug = require('../util/debug_log');
 
 const router = express.Router();
@@ -15,10 +16,11 @@ class AppError extends Error {
 
 router.post('/:middle', async function(req, res) {
    try {
+      const find_venues = venue_finder_for(req.body.method);
       const locations = await find_coordinates(req.body);
       debug.log('Requested locations: ' + JSON.stringify(locations) + ', with method: ' + req.body.method);
 
-      const result = await calculate_middle(req.body.method, locations[0], locations[1]);
+      const result = await calculate_middle(find_venues, locations[0], locations[1]);
       debug.log('Calculated middle result: ' + JSON.stringify(result));
 
       res.json(result);
@@ -33,11 +35,17 @@ async function find_coordinates(reqBody) {
       if (!Array.isArray(reqBody.locations) || reqBody.locations.length !== 2) {
          throw new AppError('Expected exactly two locations', 400);
       }
+      if (!reqBody.locations.every(validation.is_valid_location)) {
+         throw new AppError('Each location needs a valid lat and lng', 400);
+      }
       return reqBody.locations;
 
    } else if (reqBody.addresses) {
       if (!Array.isArray(reqBody.addresses) || reqBody.addresses.length !== 2) {
          throw new AppError('Expected exactly two addresses', 400);
+      }
+      if (!reqBody.addresses.every(validation.is_valid_address)) {
+         throw new AppError(`Each address must be text of 1 to ${validation.MAX_ADDRESS_LENGTH} characters`, 400);
       }
       const [coord1, coord2] = await Promise.all([
          gm_geocoding.get_coordinates(reqBody.addresses[0]),
@@ -61,12 +69,14 @@ const VENUE_FINDERS_BY_METHOD = {
    route: gm_bike_meet.find_bike_meeting_venues
 };
 
-async function calculate_middle(method, origin, destination) {
-   const find_venues = VENUE_FINDERS_BY_METHOD[method];
-   if (!find_venues) {
+function venue_finder_for(method) {
+   if (!Object.hasOwn(VENUE_FINDERS_BY_METHOD, method)) {
       throw new AppError(`Method ${method} not supported`, 400);
    }
+   return VENUE_FINDERS_BY_METHOD[method];
+}
 
+async function calculate_middle(find_venues, origin, destination) {
    try {
       const venues = await find_venues(origin, destination);
       return { venues };

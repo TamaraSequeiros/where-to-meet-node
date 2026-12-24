@@ -1,5 +1,6 @@
 const express = require('express');
 const gm_complete = require('../controller/gm_places');
+const validation = require('../util/validation');
 const debug = require('../util/debug_log');
 
 const router = express.Router();
@@ -10,8 +11,14 @@ router.post('/:complete', async function(req, res) {
         if (typeof address_string !== 'string' || address_string.length < 3) {
             return res.status(400).json({ error: 'address_string is required and must be at least 3 characters' });
         }
-        const lat = req.body.lat;
-        const lng = req.body.lng;
+        if (!validation.is_valid_address(address_string)) {
+            return res.status(400).json({ error: `address_string must be text of at most ${validation.MAX_ADDRESS_LENGTH} characters` });
+        }
+        const { lat, lng } = req.body;
+        const has_location = lat != null || lng != null;
+        if (has_location && !validation.is_valid_location({ lat, lng })) {
+            return res.status(400).json({ error: 'lat and lng must be valid coordinates' });
+        }
 
         const suggestions = await get_suggestions(address_string, lat, lng);
 
